@@ -1,0 +1,560 @@
+'use client';
+
+import { motion } from 'framer-motion';
+import { Star, GitFork, Users, User, Heart, FileText, Share2 } from 'lucide-react';
+import { projects } from '@/data';
+import { Project } from '@/data/types';
+import { useState, useEffect } from 'react';
+import Image from 'next/image';
+import Link from 'next/link';
+import { useShare } from '@/hooks/useShare';
+import { Toast } from '@/components/ui/Toast';
+
+interface ProjectCardProps {
+  project: Project;
+  index: number;
+}
+
+function ProjectCard({ project, index }: ProjectCardProps) {
+  // Like system state
+  const [likeCount, setLikeCount] = useState(0);
+  const [hasLiked, setHasLiked] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  
+  // GitHub star system state (only for display)
+  const [starCount, setStarCount] = useState(0);
+  const [isStarLoading, setIsStarLoading] = useState(true);
+
+  // Share functionality
+  const { handleShare, didCopy } = useShare({
+    title: project.title,
+    text: project.description,
+    url: typeof window !== 'undefined' ? `${window.location.origin}/projects/${project.id}` : `/projects/${project.id}`
+  });
+
+
+  const getProjectIcon = (title: string) => {
+    if (title.includes('AI') || title.includes('Safety')) return '🤖';
+    if (title.includes('Customer') || title.includes('Churn')) return '📊';
+    if (title.includes('SMS') || title.includes('Spam')) return '📱';
+    if (title.includes('Language') || title.includes('Translation')) return '🌐';
+    if (title.includes('Gesture') || title.includes('Hand')) return '👋';
+    if (title.includes('News') || title.includes('Summarizer')) return '📰';
+    if (title.includes('Weather') || title.includes('Forecast')) return '🌤️';
+    if (title.includes('Chat') || title.includes('Real-time')) return '💬';
+    if (title.includes('City') || title.includes('Explorer')) return '🏙️';
+    if (title.includes('Portfolio') || title.includes('3D')) return '🎨';
+    return '💻';
+  };
+
+  const getProjectCategory = (title: string) => {
+    if (title.includes('AI') || title.includes('Safety') || title.includes('Gesture') || title.includes('Language')) return 'AI/ML';
+    if (title.includes('Customer') || title.includes('Churn') || title.includes('News')) return 'Data Science';
+    if (title.includes('Weather') || title.includes('Chat') || title.includes('Portfolio')) return 'Full-Stack';
+    return 'AI/ML';
+  };
+
+  const getProjectRole = (title: string) => {
+    return title.includes('Safety') ? 'Team Lead' : 'Solo Developer';
+  };
+
+  const getProjectOutcome = (title: string) => {
+    if (title.includes('Safety')) return '🏆 1st Place Winner - IIT Delhi Hackathon';
+    if (title.includes('Customer')) return '📈 15% reduction in churn prediction accuracy';
+    if (title.includes('SMS')) return '🎯 98% spam detection accuracy';
+    return '✅ Successfully deployed and maintained';
+  };
+
+  // Use static GitHub stats from project data
+  const githubStats = project.githubStats || { stars: 0, forks: 0 };
+
+  // Initialize like system and GitHub stars
+  useEffect(() => {
+    const initializeData = async () => {
+      try {
+        // Initialize likes
+        const likedKey = `liked_${project.id}`;
+        const userHasLiked = localStorage.getItem(likedKey) === 'true';
+        setHasLiked(userHasLiked);
+
+        // Fetch current like count from API
+        const likeResponse = await fetch(`/api/likes/${project.id}`);
+        if (likeResponse.ok) {
+          const likeData = await likeResponse.json();
+          console.log(`Fetched like count for ${project.id}:`, likeData.likeCount);
+          
+          const storedCount = localStorage.getItem(`count_${project.id}`);
+          if (likeData.likeCount === 0 && storedCount && parseInt(storedCount, 10) > 0) {
+            console.log(`Using stored count for ${project.id}:`, storedCount);
+            setLikeCount(parseInt(storedCount, 10));
+          } else {
+            setLikeCount(likeData.likeCount || 0);
+          }
+        } else {
+          console.error(`Failed to fetch like count for ${project.id}:`, likeResponse.status);
+          const storedCount = localStorage.getItem(`count_${project.id}`);
+          if (storedCount) {
+            setLikeCount(parseInt(storedCount, 10));
+          }
+        }
+
+        // Initialize GitHub stars (display only)
+        // Extract repo name from GitHub URL
+        if (project.github) {
+          const repoMatch = project.github.match(/github\.com\/([^\/]+\/[^\/]+)/);
+          if (repoMatch) {
+            const repoName = repoMatch[1];
+            
+            // Fetch live star count from GitHub API
+            const starResponse = await fetch(`/api/github-stars?repo=${repoName}`);
+            if (starResponse.ok) {
+              const starData = await starResponse.json();
+              console.log(`Fetched GitHub stars for ${repoName}:`, starData.stars);
+              setStarCount(starData.stars || 0);
+            } else {
+              // Silently handle 404 errors (repository doesn't exist yet)
+              if (starResponse.status !== 404) {
+                console.warn(`GitHub API returned ${starResponse.status} for ${repoName}`);
+              }
+              // Fallback to static data
+              setStarCount(project.githubStats?.stars || 0);
+            }
+          } else {
+            // Fallback to static data if GitHub URL format is unexpected
+            setStarCount(project.githubStats?.stars || 0);
+          }
+        } else {
+          // No GitHub URL, use static data
+          setStarCount(project.githubStats?.stars || 0);
+        }
+      } catch (error) {
+        console.error('Error initializing data:', error);
+        // Fallback to static data
+        const storedCount = localStorage.getItem(`count_${project.id}`);
+        if (storedCount) {
+          setLikeCount(parseInt(storedCount, 10));
+        }
+        setStarCount(project.githubStats?.stars || 0);
+      } finally {
+        setIsLoading(false);
+        setIsStarLoading(false);
+      }
+    };
+
+    initializeData();
+  }, [project.id, project.github, project.githubStats]);
+
+  // Handle like/unlike button click (toggle functionality)
+  const handleLike = async () => {
+    const likedKey = `liked_${project.id}`;
+    const countKey = `count_${project.id}`;
+    
+    console.log(`Toggle like for ${project.id}: current hasLiked = ${hasLiked}, current count = ${likeCount}`);
+    
+    try {
+      if (!hasLiked) {
+        // User is LIKING the project
+        // Optimistic update - increment
+        setLikeCount(prev => prev + 1);
+        setHasLiked(true);
+
+        // Update localStorage
+        localStorage.setItem(likedKey, 'true');
+
+        // Send POST request to increment like count
+        const response = await fetch(`/api/likes/${project.id}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        });
+
+        if (!response.ok) {
+          // Revert optimistic update if request failed
+          setLikeCount(prev => prev - 1);
+          setHasLiked(false);
+          localStorage.removeItem(likedKey);
+          console.error('Failed to like project');
+        } else {
+          // Update with actual count from server
+          const data = await response.json();
+          console.log(`Liked project ${project.id}, new count:`, data.likeCount);
+          setLikeCount(data.likeCount);
+          localStorage.setItem(countKey, data.likeCount.toString());
+        }
+      } else {
+        // User is UNLIKING the project
+        // Optimistic update - decrement
+        setLikeCount(prev => Math.max(prev - 1, 0));
+        setHasLiked(false);
+
+        // Remove from localStorage
+        localStorage.removeItem(likedKey);
+
+        // Send POST request to decrement like count
+        const response = await fetch(`/api/unlike/${project.id}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        });
+
+        if (!response.ok) {
+          // Revert optimistic update if request failed
+          setLikeCount(prev => prev + 1);
+          setHasLiked(true);
+          localStorage.setItem(likedKey, 'true');
+          console.error('Failed to unlike project');
+        } else {
+          // Update with actual count from server
+          const data = await response.json();
+          console.log(`Unliked project ${project.id}, new count:`, data.likeCount);
+          setLikeCount(data.likeCount);
+          localStorage.setItem(countKey, data.likeCount.toString());
+        }
+      }
+    } catch (error) {
+      // Revert optimistic update if request failed
+      if (!hasLiked) {
+        // Revert like action
+        setLikeCount(prev => prev - 1);
+        setHasLiked(false);
+        localStorage.removeItem(likedKey);
+      } else {
+        // Revert unlike action
+        setLikeCount(prev => prev + 1);
+        setHasLiked(true);
+        localStorage.setItem(likedKey, 'true');
+      }
+      console.error('Error toggling like:', error);
+    }
+  };
+
+  // Handle star button click - redirect to GitHub for real starring
+  const handleStar = () => {
+    if (project.github) {
+      // Open GitHub repository in a new tab for real starring
+      window.open(project.github, '_blank', 'noopener,noreferrer');
+    }
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 30 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.6, delay: index * 0.1 }}
+      // Fix for mobile visibility on individual cards
+      viewport={{ once: true, margin: "-50px" }}
+      whileHover={{ 
+        y: -10,
+        scale: 1.01,
+        transition: { duration: 0.3 }
+      }}
+      className="group relative h-full flex flex-col rounded-xl overflow-hidden bg-[#0A0A0A] border border-white/10 transition-all duration-500 hover:border-purple-500/50 hover:shadow-[0_0_30px_rgba(168,85,247,0.15)]"
+    >
+      {/* Project Image/Icon Area */}
+      <div className="relative aspect-video flex items-center justify-center overflow-hidden bg-gradient-to-br from-purple-900/20 to-black">
+        {/* Image Overlay Gradient */}
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0A0A0A] via-transparent to-transparent opacity-80 z-10" />
+        
+        {project.image ? (
+          <div className="relative w-full h-full">
+            <Image 
+              src={project.image} 
+              alt={project.title}
+              width={1200}
+              height={675}
+              placeholder="blur"
+              blurDataURL={project.image}
+              className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-110"
+            />
+          </div>
+        ) : (
+          <div className="text-6xl mb-2 group-hover:scale-110 transition-transform duration-300 z-0">
+            {getProjectIcon(project.title)}
+          </div>
+        )}
+        
+        {/* Badges */}
+        <div className="absolute top-3 right-3 z-20 px-3 py-1 rounded-full text-xs font-medium bg-black/50 backdrop-blur-md border border-white/10 text-purple-300">
+          {getProjectCategory(project.title)}
+        </div>
+        
+        {project.isMajor && project.award && (
+          <div className="absolute top-3 left-3 z-20 px-3 py-1 rounded-full text-xs font-bold bg-yellow-500/20 backdrop-blur-md border border-yellow-500/50 text-yellow-300 shadow-lg">
+            {project.award}
+          </div>
+        )}
+      </div>
+      
+      {/* Content Area */}
+      <div className="p-6 flex flex-col flex-grow relative z-20">
+        <div className="flex items-start justify-between mb-3">
+          <h3 className="text-xl font-bold text-white group-hover:text-purple-400 transition-colors duration-300">
+            {project.title}
+          </h3>
+          <div className="flex items-center gap-1 text-xs text-gray-400 bg-white/5 px-2 py-1 rounded">
+            {project.id === "ai-safety-system" ? (
+              <Users className="w-3 h-3" />
+            ) : (
+              <User className="w-3 h-3" />
+            )}
+            <span>{getProjectRole(project.title)}</span>
+          </div>
+        </div>
+        
+        <p className="mb-6 text-sm leading-relaxed text-gray-400 flex-grow group-hover:text-gray-300 transition-colors">
+          {project.description}
+        </p>
+        
+        {/* Technologies */}
+        <div className="flex flex-wrap gap-2 mb-6">
+          {project.tech.slice(0, 4).map((tech) => (
+            <span
+              key={tech}
+              className="px-2 py-1 rounded text-xs font-medium bg-purple-500/10 text-purple-300 border border-purple-500/20"
+            >
+              {tech}
+            </span>
+          ))}
+          {project.tech.length > 4 && (
+            <span className="px-2 py-1 rounded text-xs" style={{ backgroundColor: '#1A142D', color: '#EAE6FF' }}>
+              +{project.tech.length - 4} more
+            </span>
+          )}
+        </div>
+
+        {/* GitHub Stats, Share and Like Button */}
+        <div className="flex items-center justify-between mb-4 text-xs" style={{ color: '#EAE6FF' }}>
+          <div className="flex items-center gap-4">
+            {/* GitHub Star Button - Redirects to GitHub */}
+            <motion.button
+              onClick={handleStar}
+              disabled={isStarLoading}
+              whileHover={{ scale: isStarLoading ? 1 : 1.1 }}
+              whileTap={{ scale: isStarLoading ? 1 : 0.95 }}
+              className="flex items-center gap-1 px-2 py-1 rounded-md transition-all duration-200 hover:bg-white/5"
+              style={{
+                opacity: isStarLoading ? 0.6 : 1,
+                cursor: isStarLoading ? 'default' : 'pointer'
+              }}
+              title="Click to star on GitHub"
+            >
+              <Star 
+                className="w-3 h-3 transition-all duration-200 text-gray-400 hover:text-yellow-400"
+                fill="none"
+                stroke="currentColor"
+              />
+              <span className="text-xs font-medium">
+                {isStarLoading ? '...' : starCount}
+              </span>
+            </motion.button>
+            
+            <div className="flex items-center gap-1">
+              <GitFork className="w-3 h-3" />
+              <span>{githubStats.forks}</span>
+            </div>
+          </div>
+          
+          <div className="flex items-center gap-3">
+            {/* Share Button */}
+            <motion.button
+              onClick={handleShare}
+              whileHover={{ scale: 1.1 }}
+              whileTap={{ scale: 0.95 }}
+              className="flex items-center gap-1 px-2 py-1 rounded-md transition-all duration-200 hover:bg-white/5"
+              title="Share this project"
+            >
+              <Share2 
+                className="w-3 h-3 transition-all duration-200 text-gray-400 hover:text-blue-400"
+                fill="none"
+                stroke="currentColor"
+              />
+            </motion.button>
+            
+            {/* Subtle Like Button */}
+            <motion.button
+              onClick={handleLike}
+              disabled={isLoading}
+              whileHover={{ scale: isLoading ? 1 : 1.1 }}
+              whileTap={{ scale: isLoading ? 1 : 0.95 }}
+              className="flex items-center gap-1 px-2 py-1 rounded-md transition-all duration-200 hover:bg-white/5"
+              style={{
+                opacity: isLoading ? 0.6 : 1,
+                cursor: isLoading ? 'default' : 'pointer'
+              }}
+            >
+              <Heart 
+                className={`w-3 h-3 transition-all duration-200 ${
+                  hasLiked 
+                    ? 'fill-red-500 text-red-500' 
+                    : 'text-gray-400 hover:text-red-400'
+                }`}
+                fill={hasLiked ? 'currentColor' : 'none'}
+                stroke={hasLiked ? 'currentColor' : 'currentColor'}
+              />
+              <span className="text-xs font-medium">
+                {isLoading ? '...' : likeCount}
+              </span>
+            </motion.button>
+          </div>
+        </div>
+
+        {/* Outcome */}
+        <div className="mb-4 p-2 rounded text-xs" style={{ backgroundColor: '#1A142D', color: '#EAE6FF' }}>
+          {getProjectOutcome(project.title)}
+        </div>
+
+        {/* Case Study Button for Major Projects */}
+        {(project.id === 'ai-safety-system' || project.id === 'stock-forecaster' || project.id === 'vibe-navigator') && (
+          <div className="mt-auto pt-4">
+            <Link href={`/projects/${project.id}`}>
+              <motion.button
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-lg font-semibold text-sm transition-all duration-300 hover:shadow-lg"
+                style={{ 
+                  backgroundColor: '#9D50BB', 
+                  color: '#EAE6FF',
+                  border: '1px solid #9D50BB'
+                }}
+              >
+                <FileText className="w-4 h-4" />
+                Read Case Study
+              </motion.button>
+            </Link>
+          </div>
+        )}
+      </div>
+      
+      {/* Toast Notification */}
+      <Toast isVisible={didCopy} />
+    </motion.div>
+  );
+}
+
+export default function ProjectsGrid() {
+  const [activeFilter, setActiveFilter] = useState('All');
+  
+  const filters = ['All', 'AI/ML', 'Full-Stack', 'Data Science'];
+  
+  const getProjectCategory = (title: string) => {
+    if (title.includes('AI') || title.includes('Safety') || title.includes('Gesture') || title.includes('Language')) return 'AI/ML';
+    if (title.includes('Customer') || title.includes('Churn') || title.includes('News')) return 'Data Science';
+    if (title.includes('Weather') || title.includes('Chat') || title.includes('Portfolio')) return 'Full-Stack';
+    return 'AI/ML';
+  };
+
+  const filteredProjects = projects.filter(project => 
+    activeFilter === 'All' || getProjectCategory(project.title) === activeFilter
+  );
+
+  return (
+    <section id="projects" className="px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto">
+        <motion.div
+          initial={{ opacity: 0, y: 30 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.8 }}
+          viewport={{ once: true, amount: 0.2 }}
+          className="text-center mb-16"
+        >
+          <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold mb-4" style={{ color: '#EAE6FF' }}>
+            Featured Projects
+          </h2>
+          <p className="text-base sm:text-lg mb-8 px-4" style={{ color: '#EAE6FF' }}>
+            A showcase of my AI/ML and full-stack development work
+          </p>
+          
+          {/* Major Projects Badge */}
+          <motion.div
+            initial={{ opacity: 0, scale: 0.8 }}
+            whileInView={{ opacity: 1, scale: 1 }}
+            transition={{ delay: 0.3, duration: 0.5 }}
+            viewport={{ once: true, amount: 0.2 }}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full mb-8"
+            style={{ backgroundColor: 'rgba(157, 80, 187, 0.2)', border: '1px solid #9D50BB' }}
+          >
+            <span className="text-yellow-400">🏆</span>
+            <span className="text-sm font-semibold" style={{ color: '#EAE6FF' }}>
+              Major Projects Showcase
+            </span>
+          </motion.div>
+          
+          {/* Filter Buttons */}
+          <motion.div 
+            className="flex flex-wrap justify-center gap-2 sm:gap-3 mb-8 px-4"
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.2 }}
+            viewport={{ once: true, amount: 0.2 }}
+          >
+            {filters.map((filter) => (
+              <button
+                key={filter}
+                onClick={() => setActiveFilter(filter)}
+                className={`px-3 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-medium transition-all duration-300 ${
+                  activeFilter === filter 
+                    ? 'shadow-lg scale-105' 
+                    : 'hover:scale-105'
+                }`}
+                style={{
+                  backgroundColor: activeFilter === filter ? '#9D50BB' : '#1A142D',
+                  color: '#EAE6FF',
+                  borderColor: '#9D50BB',
+                  border: '1px solid'
+                }}
+              >
+                {filter}
+              </button>
+            ))}
+          </motion.div>
+        </motion.div>
+
+        <motion.div 
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-6 lg:gap-8"
+          initial="hidden"
+          whileInView="visible"
+          // ⚡️ CRITICAL MOBILE FIX: 
+          // Changed amount from 0.2 to 0. 
+          // This ensures the grid loads as soon as ANY part of it is visible.
+          viewport={{ once: true, amount: 0 }}
+          variants={{
+            hidden: { opacity: 0 },
+            visible: {
+              opacity: 1,
+              transition: {
+                staggerChildren: 0.1
+              }
+            }
+          }}
+          key={activeFilter} // Re-trigger animation when filter changes
+        >
+          {filteredProjects.map((project, index) => (
+            <motion.div
+              key={project.id}
+              variants={{
+                hidden: { opacity: 0, y: 30 },
+                visible: { opacity: 1, y: 0 }
+              }}
+            >
+              <ProjectCard project={project} index={index} />
+            </motion.div>
+          ))}
+        </motion.div>
+        
+        {filteredProjects.length === 0 && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="text-center py-16"
+          >
+            <p className="text-lg" style={{ color: '#EAE6FF' }}>
+              No projects found in the {activeFilter} category.
+            </p>
+          </motion.div>
+        )}
+      </div>
+    </section>
+  );
+}

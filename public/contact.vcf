@@ -1,0 +1,19 @@
+BEGIN:VCARD
+VERSION:3.0
+PRODID:-//Apple Inc.//macOS 26.1//EN
+N:KUMAR;MANISH;;;
+FN:MANISH KUMAR
+TITLE:AI/ML Engineer & Full-Stack Developer
+EMAIL;type=INTERNET;type=pref:manishkumar.boss50403@gmail.com
+ADR;type=pref:;;702\, Sunlight colony 2\, Hari Nagar Ashram;South East delhi;Delhi;110014;
+TEL;type=CELL;type=pref:6205143493
+BDAY:20050729
+item1.URL;type=pref:https://github.com/Manish0729
+item1.X-ABLabel:github
+item2.URL:https://leetcode.com/u/Manish_00073/
+item2.X-ABLabel:leetcode
+item3.URL:https://www.hackerrank.com/profile/manishkumar_bos1
+item3.X-ABLabel:hackerrank
+item4.URL:https://www.linkedin.com/in/manish-k-7087b529a
+item4.X-ABLabel:linkedin
+END:VCARD
